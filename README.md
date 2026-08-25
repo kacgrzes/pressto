@@ -227,7 +227,12 @@ const ToggleButton = createAnimatedPressable((progress, options) => {
     borderWidth: isSelected ? 3 : 0,
   };
 });
+
+// Explicitly enable recognition when the state only drives visuals.
+<ToggleButton enableLongPress />;
 ```
+
+A local or global `onLongPress` automatically enables recognition. When there is no handler, set `enableLongPress` explicitly to drive `isLongPressed` in an animated style or render-prop child. This opt-in is intentional because a recognized long press suppresses the regular `onPress`.
 
 ### Long Press
 
@@ -246,6 +251,14 @@ Use `onLongPress` locally just like the other Pressto handlers. It receives the 
 ```
 
 `delayLongPress` is measured in milliseconds and defaults to `600`. Set a global default through `PressablesConfig.defaultProps`; a component-level value overrides it.
+
+For visual-only feedback without a callback, use `enableLongPress`. It uses the same `delayLongPress` and still treats the gesture as a recognized long press, so `onPress` is not fired afterward.
+
+```jsx
+<ToggleButton enableLongPress delayLongPress={700}>
+  <Text>Hold me</Text>
+</ToggleButton>
+```
 
 ### Theme Metadata
 
@@ -358,6 +371,7 @@ Every pressable (`PressableScale`, `PressableOpacity`, custom ones from `createA
 - `onPress` / `onPressIn` / `onPressOut`: `(options) => void` — `options` is `{ isPressed, isToggled, isSelected, metadata }`
 - `onLongPress`: `(options) => void` — `options` additionally includes `isLongPressed: true`; a recognized long press suppresses `onPress`
 - `delayLongPress`: number - Delay in milliseconds before `onLongPress`; default: `600`
+- `enableLongPress`: boolean - Enables recognition without a handler so `isLongPressed` can drive visual state; default: `false`
 - `disabled`: boolean - Disables interaction (replaces the deprecated `enabled`)
 - `metadata`: TMetadata - Per-component metadata; passed to the handlers (incl. `globalHandlers`). Replaces (does not merge with) the `PressablesConfig` metadata
 - `skipGlobalHandlers`: boolean - Opt out of `PressablesConfig` `globalHandlers` (own handlers still fire)
@@ -395,6 +409,16 @@ Default animation values:
 ---
 
 ## Migration Guide
+
+### Long-press API
+
+`onLongPress` now receives the same Pressto interaction options as the other handlers, plus `isLongPressed: true`. Existing zero-argument callbacks remain valid:
+
+```tsx
+<PressableScale onLongPress={() => triggerHaptic()} />
+```
+
+Code that manually invokes a value typed as `CustomPressableProps['onLongPress']` must now pass the options object. `AnimatedPressableStyleOptions` and `PressableChildrenCallbackParams` also contain the required `isLongPressed` state, so manually constructed fixtures or mocks need to provide it (normally `false` initially).
 
 ### v0.5.1 → v0.6.0
 

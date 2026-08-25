@@ -16,7 +16,15 @@ const makeSharedValue = (init: any) => {
   };
 };
 
-export const useSharedValue = makeSharedValue;
+export const useSharedValue = (init: any) => {
+  const sharedValue = React.useRef<ReturnType<typeof makeSharedValue> | null>(
+    null
+  );
+  if (sharedValue.current === null) {
+    sharedValue.current = makeSharedValue(init);
+  }
+  return sharedValue.current;
+};
 export const makeMutable = makeSharedValue;
 
 export const useDerivedValue = (fn: () => any) => {

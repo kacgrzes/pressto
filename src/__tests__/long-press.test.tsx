@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { useState } from 'react';
 
 import {
   createAnimatedPressable,
@@ -8,6 +9,7 @@ import {
 } from '../index';
 
 const pressIn = (element: any) => fireEvent(element, 'began');
+const activate = (element: any) => fireEvent(element, 'activated');
 const longPress = (element: any) => fireEvent(element, 'longPress');
 const pressOut = (element: any) => fireEvent(element, 'ended');
 
@@ -78,12 +80,48 @@ describe('local onLongPress', () => {
       }
     );
 
-    render(<LongPressable testID="p" onLongPress={() => {}} />);
+    jest.useFakeTimers();
+    try {
+      const result = render(
+        <LongPressable
+          testID="p"
+          enableLongPress
+          delayLongPress={100}
+          style={{ opacity: 1 }}
+        />
+      );
 
-    expect(screen.getByTestId('p').props.style[1]).toEqual({ opacity: 1 });
+      const button = screen.getByTestId('p');
+      pressIn(button);
+      act(() => jest.advanceTimersByTime(100));
+      result.rerender(
+        <LongPressable
+          testID="p"
+          enableLongPress
+          delayLongPress={100}
+          style={{ opacity: 2 }}
+        />
+      );
+      expect(screen.getByTestId('p').props.style[1]).toEqual({ opacity: 0.5 });
+
+      pressOut(screen.getByTestId('p'));
+      result.rerender(
+        <LongPressable
+          testID="p"
+          enableLongPress
+          delayLongPress={100}
+          style={{ opacity: 3 }}
+        />
+      );
+      expect(screen.getByTestId('p').props.style[1]).toEqual({ opacity: 1 });
+    } finally {
+      jest.clearAllTimers();
+      jest.useRealTimers();
+    }
   });
 
   it('uses a dedicated exported options type', () => {
+    expect.assertions(2);
     const TypedPressable = createAnimatedPressable<{ name: string }>(() => {
       'worklet';
       return {};
@@ -102,6 +140,168 @@ describe('local onLongPress', () => {
     );
     pressIn(screen.getByTestId('p'));
     longPress(screen.getByTestId('p'));
+  });
+});
+
+describe('long-press lifecycle', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.clearAllTimers();
+    jest.useRealTimers();
+  });
+
+  it('keeps isLongPressed active when Android activates after the threshold', () => {
+    let longPressed: { get: () => boolean } | undefined;
+
+    render(
+      <PressableScale testID="p" delayLongPress={100} onLongPress={() => {}}>
+        {({ isLongPressed }) => {
+          longPressed = isLongPressed;
+          return null;
+        }}
+      </PressableScale>
+    );
+
+    const button = screen.getByTestId('p');
+    pressIn(button);
+    act(() => jest.advanceTimersByTime(100));
+    expect(longPressed?.get()).toBe(true);
+
+    activate(button);
+    expect(longPressed?.get()).toBe(true);
+
+    pressOut(button);
+    expect(longPressed?.get()).toBe(false);
+  });
+
+  it('fires long press once, then press out without a regular press', () => {
+    const onLongPress = jest.fn();
+    const onPress = jest.fn();
+    const onPressOut = jest.fn();
+
+    render(
+      <PressableScale
+        testID="p"
+        delayLongPress={100}
+        onLongPress={onLongPress}
+        onPress={onPress}
+        onPressOut={onPressOut}
+      />
+    );
+
+    const button = screen.getByTestId('p');
+    pressIn(button);
+    activate(button);
+    act(() => jest.advanceTimersByTime(100));
+    pressOut(button);
+
+    expect(onLongPress).toHaveBeenCalledTimes(1);
+    expect(onPress).not.toHaveBeenCalled();
+    expect(onPressOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a regular press when released before the threshold', () => {
+    const onLongPress = jest.fn();
+    const onPress = jest.fn();
+
+    render(
+      <PressableScale
+        testID="p"
+        delayLongPress={100}
+        onLongPress={onLongPress}
+        onPress={onPress}
+      />
+    );
+
+    const button = screen.getByTestId('p');
+    pressIn(button);
+    activate(button);
+    act(() => jest.advanceTimersByTime(99));
+    pressOut(button);
+
+    expect(onLongPress).not.toHaveBeenCalled();
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves a regular press after a long hold when recognition is disabled', () => {
+    const onPress = jest.fn();
+
+    render(
+      <PressableScale testID="p" delayLongPress={100} onPress={onPress} />
+    );
+
+    const button = screen.getByTestId('p');
+    pressIn(button);
+    activate(button);
+    act(() => jest.advanceTimersByTime(100));
+    pressOut(button);
+
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['failed', 'cancelled'])(
+    'resets long-press state when %s',
+    (event) => {
+      let longPressed: { get: () => boolean } | undefined;
+
+      render(
+        <PressableScale testID="p" delayLongPress={100} onLongPress={() => {}}>
+          {({ isLongPressed }) => {
+            longPressed = isLongPressed;
+            return null;
+          }}
+        </PressableScale>
+      );
+
+      const button = screen.getByTestId('p');
+      pressIn(button);
+      act(() => jest.advanceTimersByTime(100));
+      expect(longPressed?.get()).toBe(true);
+
+      fireEvent(button, event);
+      expect(longPressed?.get()).toBe(false);
+    }
+  );
+
+  it('latches the global handler for the current gesture', () => {
+    const onLongPress = jest.fn();
+    const onPress = jest.fn();
+
+    const Harness = () => {
+      const [skipGlobalHandlers, setSkipGlobalHandlers] = useState(false);
+      return (
+        <PressablesConfig globalHandlers={{ onLongPress }}>
+          <PressableScale
+            testID="p"
+            delayLongPress={100}
+            skipGlobalHandlers={skipGlobalHandlers}
+            onPressIn={() => setSkipGlobalHandlers(true)}
+            onPress={onPress}
+          />
+        </PressablesConfig>
+      );
+    };
+
+    render(<Harness />);
+
+    pressIn(screen.getByTestId('p'));
+    act(() => jest.advanceTimersByTime(100));
+    pressOut(screen.getByTestId('p'));
+
+    expect(onLongPress).toHaveBeenCalledTimes(1);
+    expect(onPress).not.toHaveBeenCalled();
+
+    const nextPress = screen.getByTestId('p');
+    pressIn(nextPress);
+    activate(nextPress);
+    act(() => jest.advanceTimersByTime(100));
+    pressOut(nextPress);
+
+    expect(onLongPress).toHaveBeenCalledTimes(1);
+    expect(onPress).toHaveBeenCalledTimes(1);
   });
 });
 
