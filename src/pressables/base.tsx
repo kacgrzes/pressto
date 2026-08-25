@@ -1,4 +1,11 @@
-import React, { useCallback, useId, useMemo, type ComponentProps } from 'react';
+import React, {
+  useCallback,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+} from 'react';
 import { Platform, type ViewStyle } from 'react-native';
 import { BaseButton } from 'react-native-gesture-handler';
 import Animated, {
@@ -14,14 +21,21 @@ import { useLastTouchedPressable, usePressablesConfig } from '../provider';
 import type { PressableConfig } from '../provider/constants';
 import type {
   AnimatedPressableOptions,
+  PressableHandlers,
   PressableContextType,
 } from '../provider/context';
 
 const AnimatedBaseButton = Animated.createAnimatedComponent(BaseButton);
 type AnimatedPressableProps = ComponentProps<typeof AnimatedBaseButton>;
+type LongPressHandler = NonNullable<PressableHandlers['onLongPress']>;
 
 export type AnimatedPressableStyleOptions<TMetadata = unknown> = {
   isPressed: boolean;
+  /**
+   * Whether the current press has crossed the long-press delay. Recognition is
+   * enabled by a local/global `onLongPress` or by `enableLongPress`.
+   */
+  isLongPressed: boolean;
   isToggled: boolean;
   isSelected: boolean;
   /**
@@ -52,6 +66,11 @@ export type PressableChildrenCallbackParams = {
    * Whether the pressable is currently being pressed
    */
   isPressed: SharedValue<boolean>;
+  /**
+   * Whether the current press has crossed the long-press delay. Recognition is
+   * enabled by a local/global `onLongPress` or by `enableLongPress`.
+   */
+  isLongPressed: SharedValue<boolean>;
   /**
    * Toggle state - flips on each press
    */
@@ -102,7 +121,7 @@ export type BasePressableProps<TMetadata = unknown> = {
   metadata?: TMetadata;
   /**
    * Opt this pressable out of the globalHandlers defined on PressablesConfig.
-   * The component's own onPress/onPressIn/onPressOut still fire.
+   * The component's own onPress/onPressIn/onPressOut/onLongPress still fire.
    */
   skipGlobalHandlers?: boolean;
   /**
@@ -113,6 +132,14 @@ export type BasePressableProps<TMetadata = unknown> = {
    */
   config?: Partial<PressableConfig>;
   initialToggled?: boolean;
+  /**
+   * Enables long-press recognition even without an `onLongPress` handler.
+   * Use this when `isLongPressed` only drives an animated style or render-prop
+   * child. A recognized long press suppresses the regular `onPress`.
+   *
+   * @default false
+   */
+  enableLongPress?: boolean;
   /**
    * Activates the pressable animation on hover (web only)
    * @platform web
@@ -126,7 +153,7 @@ export type BasePressableProps<TMetadata = unknown> = {
     Pick<
       AnimatedPressableProps,
       | 'layout'
-      | 'onLongPress'
+      | 'delayLongPress'
       | 'entering'
       | 'exiting'
       | 'style'
@@ -150,11 +177,8 @@ export type BasePressableProps<TMetadata = unknown> = {
       | 'accessibilityValue'
       | 'accessibilityActions'
     >
-  > & {
-    onPress?: (options: AnimatedPressableOptions<TMetadata>) => void;
-    onPressIn?: (options: AnimatedPressableOptions<TMetadata>) => void;
-    onPressOut?: (options: AnimatedPressableOptions<TMetadata>) => void;
-  };
+  > &
+  PressableHandlers<TMetadata>;
 
 const cursorStyle = Platform.OS === 'web' ? { cursor: 'pointer' as const } : {};
 
@@ -164,6 +188,7 @@ const BasePressable: React.FC<BasePressableProps> = React.memo(
     onPress,
     onPressIn,
     onPressOut,
+    onLongPress,
     animatedStyle,
     animationType: animationTypeProp,
     animationConfig: animationConfigProp,
@@ -174,6 +199,7 @@ const BasePressable: React.FC<BasePressableProps> = React.memo(
     skipGlobalHandlers = false,
     config: configProp,
     initialToggled = false,
+    enableLongPress = false,
     activateOnHover: activateOnHoverProp,
     ...rest
   }) => {
@@ -203,15 +229,27 @@ const BasePressable: React.FC<BasePressableProps> = React.memo(
     const pressableId = useId();
 
     // skipGlobalHandlers opts this pressable out of the provider handlers,
-    // while its own onPress/onPressIn/onPressOut still fire.
+    // while its own onPress/onPressIn/onPressOut/onLongPress still fire.
     const {
       onPressIn: onPressInProvider,
       onPressOut: onPressOutProvider,
       onPress: onPressProvider,
+      onLongPress: onLongPressProvider,
     } = skipGlobalHandlers ? {} : (globalHandlers ?? {});
 
     const active = useSharedValue(false);
+    const isLongPressed = useSharedValue(false);
     const isToggled = useSharedValue(initialToggled);
+    const pressStarted = useRef(false);
+    const armedLongPressHandlers = useRef<{
+      provider?: LongPressHandler;
+      local?: LongPressHandler;
+    }>({});
+    const [isLongPressArmed, setIsLongPressArmed] = useState(false);
+
+    const hasLongPressRecognizer = Boolean(
+      enableLongPress || onLongPressProvider || onLongPress
+    );
 
     const { animationType, animationConfig } = useMemo(() => {
       if (animationTypeProp != null) {
@@ -266,14 +304,38 @@ const BasePressable: React.FC<BasePressableProps> = React.memo(
     );
 
     const onPressInWrapper = useCallback(() => {
+      if (!pressStarted.current) {
+        pressStarted.current = true;
+        isLongPressed.set(false);
+        armedLongPressHandlers.current = hasLongPressRecognizer
+          ? {
+              provider: onLongPressProvider,
+              local: onLongPress,
+            }
+          : {};
+        setIsLongPressArmed(hasLongPressRecognizer);
+      }
       active.set(true);
       const options = buildOptions();
       onPressInProvider?.(options);
       onPressIn?.(options);
-    }, [active, buildOptions, onPressIn, onPressInProvider]);
+    }, [
+      active,
+      isLongPressed,
+      hasLongPressRecognizer,
+      buildOptions,
+      onPressIn,
+      onPressInProvider,
+      onLongPress,
+      onLongPressProvider,
+    ]);
 
     const onPressWrapper = useCallback(() => {
+      pressStarted.current = false;
+      armedLongPressHandlers.current = {};
+      setIsLongPressArmed(false);
       active.set(false);
+      isLongPressed.set(false);
       isToggled.set(!isToggled.get());
       lastTouchedPressable.set(pressableId);
       const options = buildOptions();
@@ -281,6 +343,7 @@ const BasePressable: React.FC<BasePressableProps> = React.memo(
       onPress?.(options);
     }, [
       active,
+      isLongPressed,
       isToggled,
       lastTouchedPressable,
       pressableId,
@@ -290,11 +353,35 @@ const BasePressable: React.FC<BasePressableProps> = React.memo(
     ]);
 
     const onPressOutWrapper = useCallback(() => {
+      pressStarted.current = false;
+      armedLongPressHandlers.current = {};
+      setIsLongPressArmed(false);
       active.set(false);
+      isLongPressed.set(false);
       const options = buildOptions();
       onPressOutProvider?.(options);
       onPressOut?.(options);
-    }, [active, buildOptions, onPressOut, onPressOutProvider]);
+    }, [active, isLongPressed, buildOptions, onPressOut, onPressOutProvider]);
+
+    const onLongPressWrapper = useCallback(() => {
+      isLongPressed.set(true);
+      const options = buildOptions();
+      const handlers = pressStarted.current
+        ? armedLongPressHandlers.current
+        : {
+            provider: onLongPressProvider,
+            local: onLongPress,
+          };
+      handlers.provider?.(options);
+      handlers.local?.(options);
+    }, [isLongPressed, buildOptions, onLongPress, onLongPressProvider]);
+
+    // BaseButton only starts its timer when onLongPress is present, and a
+    // recognized long press suppresses the subsequent onPress. Preserve the
+    // old behavior unless a handler or explicit visual-state opt-in enables it.
+    // Once a gesture starts, keep the wrapper attached through press out so a
+    // provider update cannot orphan RNGH's already-running timer.
+    const shouldAttachLongPress = hasLongPressRecognizer || isLongPressArmed;
 
     // Determine if hover should be enabled (web only)
     const shouldEnableHover =
@@ -318,6 +405,7 @@ const BasePressable: React.FC<BasePressableProps> = React.memo(
       return animatedStyle
         ? animatedStyle(progress.get(), {
             isPressed: active.get(),
+            isLongPressed: isLongPressed.get(),
             isToggled: isToggled.get(),
             isSelected: lastTouchedPressable.get() === pressableId,
             metadata,
@@ -329,6 +417,7 @@ const BasePressable: React.FC<BasePressableProps> = React.memo(
       animatedStyle,
       progress,
       active,
+      isLongPressed,
       isToggled,
       lastTouchedPressable,
       pressableId,
@@ -352,11 +441,19 @@ const BasePressable: React.FC<BasePressableProps> = React.memo(
       () => ({
         progress,
         isPressed: active,
+        isLongPressed,
         isToggled,
         isSelected: isSelectedDerived,
         withAnimation: withAnimationConfigured,
       }),
-      [progress, active, isToggled, isSelectedDerived, withAnimationConfigured]
+      [
+        progress,
+        active,
+        isLongPressed,
+        isToggled,
+        isSelectedDerived,
+        withAnimationConfigured,
+      ]
     );
 
     const renderedChildren = useMemo(() => {
@@ -390,6 +487,7 @@ const BasePressable: React.FC<BasePressableProps> = React.memo(
         style={[rest?.style ?? {}, rAnimatedStyle, cursorStyle]}
         enabled={isEnabled}
         onPress={onPressWrapper}
+        onLongPress={shouldAttachLongPress ? onLongPressWrapper : undefined}
         onBegan={onPressInWrapper}
         onActivated={onPressInWrapper}
         onEnded={onPressOutWrapper}

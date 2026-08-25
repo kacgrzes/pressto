@@ -14,8 +14,8 @@ import {
 import {
   PressablesContext,
   PressablesGroupContext,
-  type AnimatedPressableOptions,
   type AnimationType,
+  type PressableHandlers,
   type PressableContextType,
 } from './context';
 
@@ -26,11 +26,8 @@ export type PressablesConfigProps<
   children?: React.ReactNode;
   animationType?: T;
   animationConfig?: T extends 'timing' ? WithTimingConfig : WithSpringConfig;
-  globalHandlers?: {
-    onPressIn?: (options: AnimatedPressableOptions<TMetadata>) => void;
-    onPressOut?: (options: AnimatedPressableOptions<TMetadata>) => void;
-    onPress?: (options: AnimatedPressableOptions<TMetadata>) => void;
-  };
+  /** Handlers invoked for every descendant pressable unless it opts out. */
+  globalHandlers?: PressableHandlers<TMetadata>;
   metadata?: TMetadata;
   /**
    * Activates the pressable animation on hover (web only)
@@ -48,6 +45,12 @@ export type PressablesConfigProps<
    * @example
    * // Disable ripple effect globally on Android
    * <PressablesConfig defaultProps={{ rippleColor: 'transparent' }}>
+   *   ...
+   * </PressablesConfig>
+   *
+   * @example
+   * // Configure a shared long-press delay
+   * <PressablesConfig defaultProps={{ delayLongPress: 700 }}>
    *   ...
    * </PressablesConfig>
    */
@@ -83,14 +86,23 @@ export const PressablesConfig = <T extends AnimationType, TMetadata = unknown>({
   const value = useMemo(() => {
     return {
       animationType,
-      animationConfig: animationConfig ?? DefaultAnimationConfigs[animationType],
+      animationConfig:
+        animationConfig ?? DefaultAnimationConfigs[animationType],
       globalHandlers,
       metadata,
       activateOnHover,
       config: { ...DefaultPressableConfig, ...config },
       defaultProps,
     };
-  }, [animationType, animationConfig, globalHandlers, metadata, activateOnHover, config, defaultProps]);
+  }, [
+    animationType,
+    animationConfig,
+    globalHandlers,
+    metadata,
+    activateOnHover,
+    config,
+    defaultProps,
+  ]);
 
   return (
     // metadata-typed handlers are erased to `unknown` at the context boundary;

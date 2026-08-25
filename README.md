@@ -164,9 +164,14 @@ import * as Haptics from 'expo-haptics';
 function App() {
   return (
     <PressablesConfig
+      defaultProps={{ delayLongPress: 600 }}
       globalHandlers={{
         onPress: () => {
           Haptics.selectionAsync();
+        },
+        onLongPress: ({ metadata }) => {
+          console.log('Long pressed:', metadata?.name);
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
         },
       }}
     >
@@ -177,12 +182,13 @@ function App() {
 }
 ```
 
-Opt a single pressable out of the global handlers with `skipGlobalHandlers` — its own `onPress`/`onPressIn`/`onPressOut` still fire:
+Opt a single pressable out of the global handlers with `skipGlobalHandlers` — its own `onPress`/`onPressIn`/`onPressOut`/`onLongPress` still fire:
 
 ```jsx
-{/* No global haptics for this one button */}
-<PressableScale skipGlobalHandlers onPress={() => {}} />
+<PressableScale skipGlobalHandlers onPress={() => {}} onLongPress={() => {}} />
 ```
+
+Adding a global `onLongPress` enables long-press recognition for every pressable below the provider unless it uses `skipGlobalHandlers`. A recognized long press fires `onPressOut` when released, but does not fire `onPress`.
 
 Identify which pressable fired inside a global handler with per-component `metadata`. It is passed to the handler options. A component's `metadata` **replaces** (does not merge with) the `metadata` set on `PressablesConfig` — spread them yourself to combine: `metadata={{ ...theme, name: 'checkout' }}`.
 
@@ -209,17 +215,49 @@ Access advanced state in your custom pressables:
 const ToggleButton = createAnimatedPressable((progress, options) => {
   'worklet';
 
-  const { isPressed, isToggled, isSelected } = options;
+  const { isPressed, isLongPressed, isToggled, isSelected } = options;
   // isPressed: true while actively pressing
+  // isLongPressed: true after the configured long-press delay
   // isToggled: toggles on each press (persistent)
   // isSelected: true for last pressed item in a group
 
   return {
     backgroundColor: isToggled ? '#4CAF50' : '#2196F3',
-    opacity: isPressed ? 0.8 : 1,
+    opacity: isLongPressed ? 0.6 : isPressed ? 0.8 : 1,
     borderWidth: isSelected ? 3 : 0,
   };
 });
+
+// Explicitly enable recognition when the state only drives visuals.
+<ToggleButton enableLongPress />;
+```
+
+A local or global `onLongPress` automatically enables recognition. When there is no handler, set `enableLongPress` explicitly to drive `isLongPressed` in an animated style or render-prop child. This opt-in is intentional because a recognized long press suppresses the regular `onPress`.
+
+### Long Press
+
+Use `onLongPress` locally just like the other Pressto handlers. It receives the shared pressable options, including the resolved metadata. The visual `isLongPressed` state stays active until press out.
+
+```jsx
+<PressableScale
+  metadata={{ name: 'delete' }}
+  delayLongPress={700}
+  onLongPress={({ metadata }) => {
+    console.log(metadata?.name); // delete
+  }}
+>
+  <Text>Hold to delete</Text>
+</PressableScale>
+```
+
+`delayLongPress` is measured in milliseconds and defaults to `600`. Set a global default through `PressablesConfig.defaultProps`; a component-level value overrides it.
+
+For visual-only feedback without a callback, use `enableLongPress`. It uses the same `delayLongPress` and still treats the gesture as a recognized long press, so `onPress` is not fired afterward.
+
+```jsx
+<ToggleButton enableLongPress delayLongPress={700}>
+  <Text>Hold me</Text>
+</ToggleButton>
 ```
 
 ### Theme Metadata
@@ -288,7 +326,7 @@ function App() {
 You can also use whatever Scrollable component you want, as long as it supports the renderScrollComponent prop.
 
 ```jsx
-import { WhateverList } from 'your-favorite-list-package'
+import { WhateverList } from 'your-favorite-list-package';
 import { ScrollView } from 'react-native-gesture-handler';
 import { PressableScale } from 'pressto';
 
@@ -320,6 +358,7 @@ Creates a custom animated pressable.
 - `animatedStyle`: Function that returns animated styles
   - `progress`: number (0-1) - Animation progress
   - `options.isPressed`: boolean - Currently being pressed
+  - `options.isLongPressed`: boolean - Long-press delay crossed for the current press
   - `options.isToggled`: boolean - Toggle state (persistent)
   - `options.isSelected`: boolean - Selected in group
   - `options.metadata`: TMetadata - Per-component metadata (falls back to PressablesConfig)
@@ -330,6 +369,9 @@ Creates a custom animated pressable.
 Every pressable (`PressableScale`, `PressableOpacity`, custom ones from `createAnimatedPressable`) accepts:
 
 - `onPress` / `onPressIn` / `onPressOut`: `(options) => void` — `options` is `{ isPressed, isToggled, isSelected, metadata }`
+- `onLongPress`: `(options) => void` — receives the same `{ isPressed, isToggled, isSelected, metadata }` options; a recognized long press suppresses `onPress`
+- `delayLongPress`: number - Delay in milliseconds before `onLongPress`; default: `600`
+- `enableLongPress`: boolean - Enables recognition without a handler so `isLongPressed` can drive visual state; default: `false`
 - `disabled`: boolean - Disables interaction (replaces the deprecated `enabled`)
 - `metadata`: TMetadata - Per-component metadata; passed to the handlers (incl. `globalHandlers`). Replaces (does not merge with) the `PressablesConfig` metadata
 - `skipGlobalHandlers`: boolean - Opt out of `PressablesConfig` `globalHandlers` (own handlers still fire)
@@ -347,8 +389,8 @@ Global configuration provider.
 - `animationType`: 'timing' | 'spring' - Default: 'timing'
 - `animationConfig`: Timing/spring config object
 - `config`: { activeOpacity, minScale, baseScale }
-- `defaultProps`: Default props applied to all pressables (e.g., `rippleColor`, `hitSlop`)
-- `globalHandlers`: { onPress, onPressIn, onPressOut } - Receive each pressable's `metadata`; opt a pressable out with `skipGlobalHandlers`
+- `defaultProps`: Default props applied to all pressables (e.g., `rippleColor`, `hitSlop`, `delayLongPress`)
+- `globalHandlers`: { onPress, onPressIn, onPressOut, onLongPress } - Receive each pressable's `metadata`; opt a pressable out with `skipGlobalHandlers`
 - `metadata`: Default metadata for all pressables (type-safe); overridable per component
 - `activateOnHover`: boolean - Web only
 
@@ -367,6 +409,16 @@ Default animation values:
 ---
 
 ## Migration Guide
+
+### Long-press API
+
+`onLongPress` now receives the same Pressto interaction options as the other handlers. Existing zero-argument callbacks remain valid:
+
+```tsx
+<PressableScale onLongPress={() => triggerHaptic()} />
+```
+
+Code that manually invokes a value typed as `CustomPressableProps['onLongPress']` must now pass the options object. `AnimatedPressableStyleOptions` and `PressableChildrenCallbackParams` also contain the required `isLongPressed` state, so manually constructed fixtures or mocks need to provide it (normally `false` initially).
 
 ### v0.5.1 → v0.6.0
 
