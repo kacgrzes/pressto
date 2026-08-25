@@ -6,22 +6,24 @@ import { interpolate, interpolateColor } from 'react-native-reanimated';
 // Metadata shape this screen attaches to each button.
 type ButtonMeta = { name: string };
 
-const Button = createAnimatedPressable<ButtonMeta>((progress, { metadata }) => {
-  'worklet';
-  return {
-    transform: [{ scale: interpolate(progress, [0, 1], [1, 0.96]) }],
-    backgroundColor: interpolateColor(
-      progress,
-      [0, 1],
-      ['#1E293B', '#334155']
-    ),
-    borderRadius: 16,
-    padding: 20,
-    // metadata is available in the worklet too
-    borderWidth: metadata?.name === 'silent' ? 1 : 0,
-    borderColor: '#64748B',
-  };
-});
+const Button = createAnimatedPressable<ButtonMeta>(
+  (progress, { isLongPressed, metadata }) => {
+    'worklet';
+    return {
+      transform: [{ scale: interpolate(progress, [0, 1], [1, 0.96]) }],
+      backgroundColor: interpolateColor(
+        progress,
+        [0, 1],
+        ['#1E293B', '#334155']
+      ),
+      borderRadius: 16,
+      padding: 20,
+      // metadata is available in the worklet too
+      borderWidth: isLongPressed || metadata?.name === 'silent' ? 2 : 0,
+      borderColor: isLongPressed ? '#F59E0B' : '#64748B',
+    };
+  }
+);
 
 export default function GlobalHandlersExample() {
   const [lastGlobal, setLastGlobal] = useState('—');
@@ -33,6 +35,8 @@ export default function GlobalHandlersExample() {
       metadata={{ name: 'unknown' } as ButtonMeta}
       globalHandlers={{
         onPress: ({ metadata }) => setLastGlobal(metadata?.name ?? 'unknown'),
+        onLongPress: ({ metadata }) =>
+          setLastGlobal(`long:${metadata?.name ?? 'unknown'}`),
       }}
     >
       <View style={styles.container}>
@@ -50,9 +54,10 @@ export default function GlobalHandlersExample() {
           <Button
             metadata={{ name: 'checkout' }}
             onPress={() => setLastLocal('checkout')}
+            onLongPress={() => setLastLocal('long:checkout')}
           >
             <Text style={styles.buttonText}>Checkout</Text>
-            <Text style={styles.hint}>global handler logs &quot;checkout&quot;</Text>
+            <Text style={styles.hint}>hold for global + local long press</Text>
           </Button>
 
           <Button
@@ -60,7 +65,9 @@ export default function GlobalHandlersExample() {
             onPress={() => setLastLocal('cancel')}
           >
             <Text style={styles.buttonText}>Cancel</Text>
-            <Text style={styles.hint}>global handler logs &quot;cancel&quot;</Text>
+            <Text style={styles.hint}>
+              global handler logs &quot;cancel&quot;
+            </Text>
           </Button>
 
           {/* skipGlobalHandlers: the global handler does NOT fire (issue #30) */}

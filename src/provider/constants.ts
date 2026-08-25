@@ -12,6 +12,7 @@ export type DefaultPressableProps = Partial<
     ComponentProps<typeof BaseButton>,
     | 'hitSlop'
     | 'testID'
+    | 'delayLongPress'
     | 'userSelect'
     | 'activeCursor'
     | 'shouldCancelWhenOutside'

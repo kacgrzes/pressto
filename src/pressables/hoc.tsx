@@ -1,7 +1,11 @@
 import React from 'react';
 
 import type { ViewStyle } from 'react-native';
-import type { AnimatedPressableOptions } from '../provider/context';
+import type {
+  AnimatedPressableOptions,
+  LongPressOptions,
+  PressableHandlers,
+} from '../provider/context';
 import type {
   AnimatedPressableStyleOptions,
   BasePressableProps,
@@ -12,7 +16,9 @@ import { BasePressable } from './base';
 export type {
   AnimatedPressableOptions,
   AnimatedPressableStyleOptions,
+  LongPressOptions,
   PressableChildrenCallbackParams,
+  PressableHandlers,
 };
 
 export type CustomPressableProps<TMetadata = unknown> = Omit<
