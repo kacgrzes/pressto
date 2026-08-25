@@ -236,14 +236,14 @@ A local or global `onLongPress` automatically enables recognition. When there is
 
 ### Long Press
 
-Use `onLongPress` locally just like the other Pressto handlers. It receives the resolved metadata and a literal `isLongPressed: true` flag. The visual state stays active until press out.
+Use `onLongPress` locally just like the other Pressto handlers. It receives the shared pressable options, including the resolved metadata. The visual `isLongPressed` state stays active until press out.
 
 ```jsx
 <PressableScale
   metadata={{ name: 'delete' }}
   delayLongPress={700}
-  onLongPress={({ metadata, isLongPressed }) => {
-    console.log(metadata?.name, isLongPressed); // delete, true
+  onLongPress={({ metadata }) => {
+    console.log(metadata?.name); // delete
   }}
 >
   <Text>Hold to delete</Text>
@@ -369,7 +369,7 @@ Creates a custom animated pressable.
 Every pressable (`PressableScale`, `PressableOpacity`, custom ones from `createAnimatedPressable`) accepts:
 
 - `onPress` / `onPressIn` / `onPressOut`: `(options) => void` — `options` is `{ isPressed, isToggled, isSelected, metadata }`
-- `onLongPress`: `(options) => void` — `options` additionally includes `isLongPressed: true`; a recognized long press suppresses `onPress`
+- `onLongPress`: `(options) => void` — receives the same `{ isPressed, isToggled, isSelected, metadata }` options; a recognized long press suppresses `onPress`
 - `delayLongPress`: number - Delay in milliseconds before `onLongPress`; default: `600`
 - `enableLongPress`: boolean - Enables recognition without a handler so `isLongPressed` can drive visual state; default: `false`
 - `disabled`: boolean - Disables interaction (replaces the deprecated `enabled`)
@@ -412,7 +412,7 @@ Default animation values:
 
 ### Long-press API
 
-`onLongPress` now receives the same Pressto interaction options as the other handlers, plus `isLongPressed: true`. Existing zero-argument callbacks remain valid:
+`onLongPress` now receives the same Pressto interaction options as the other handlers. Existing zero-argument callbacks remain valid:
 
 ```tsx
 <PressableScale onLongPress={() => triggerHaptic()} />

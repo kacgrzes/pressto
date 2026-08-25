@@ -5,7 +5,7 @@ import {
   createAnimatedPressable,
   PressablesConfig,
   PressableScale,
-  type LongPressOptions,
+  type AnimatedPressableOptions,
 } from '../index';
 
 const pressIn = (element: any) => fireEvent(element, 'began');
@@ -14,7 +14,7 @@ const longPress = (element: any) => fireEvent(element, 'longPress');
 const pressOut = (element: any) => fireEvent(element, 'ended');
 
 describe('local onLongPress', () => {
-  it('receives long-press state and component metadata', () => {
+  it('receives the shared pressable options and component metadata', () => {
     const onLongPress = jest.fn();
 
     render(
@@ -34,7 +34,6 @@ describe('local onLongPress', () => {
       isPressed: true,
       isToggled: false,
       isSelected: false,
-      isLongPressed: true,
       metadata: { name: 'delete' },
     });
   });
@@ -120,14 +119,13 @@ describe('local onLongPress', () => {
     }
   });
 
-  it('uses a dedicated exported options type', () => {
-    expect.assertions(2);
+  it('uses the shared animated pressable options type', () => {
+    expect.assertions(1);
     const TypedPressable = createAnimatedPressable<{ name: string }>(() => {
       'worklet';
       return {};
     });
-    const handler = (options: LongPressOptions<{ name: string }>) => {
-      expect(options.isLongPressed).toBe(true);
+    const handler = (options: AnimatedPressableOptions<{ name: string }>) => {
       expect(options.metadata?.name).toBe('typed');
     };
 
@@ -325,7 +323,6 @@ describe('global onLongPress', () => {
     expect(onLongPress).toHaveBeenCalledWith(
       expect.objectContaining({
         isPressed: true,
-        isLongPressed: true,
         metadata: { name: 'global' },
       })
     );

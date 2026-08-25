@@ -21,7 +21,6 @@ import { useLastTouchedPressable, usePressablesConfig } from '../provider';
 import type { PressableConfig } from '../provider/constants';
 import type {
   AnimatedPressableOptions,
-  LongPressOptions,
   PressableHandlers,
   PressableContextType,
 } from '../provider/context';
@@ -366,10 +365,7 @@ const BasePressable: React.FC<BasePressableProps> = React.memo(
 
     const onLongPressWrapper = useCallback(() => {
       isLongPressed.set(true);
-      const options: LongPressOptions = {
-        ...buildOptions(),
-        isLongPressed: true,
-      };
+      const options = buildOptions();
       const handlers = pressStarted.current
         ? armedLongPressHandlers.current
         : {

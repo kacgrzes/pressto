@@ -3,7 +3,6 @@ import React from 'react';
 import type { ViewStyle } from 'react-native';
 import type {
   AnimatedPressableOptions,
-  LongPressOptions,
   PressableHandlers,
 } from '../provider/context';
 import type {
@@ -16,7 +15,6 @@ import { BasePressable } from './base';
 export type {
   AnimatedPressableOptions,
   AnimatedPressableStyleOptions,
-  LongPressOptions,
   PressableChildrenCallbackParams,
   PressableHandlers,
 };

@@ -26,16 +26,6 @@ export type AnimatedPressableOptions<TMetadata = unknown> = {
   metadata?: TMetadata;
 };
 
-/**
- * Options passed to local and global long-press handlers after the gesture has
- * crossed its configured delay.
- */
-export type LongPressOptions<TMetadata = unknown> =
-  AnimatedPressableOptions<TMetadata> & {
-    /** Always true when an onLongPress handler runs. */
-    isLongPressed: true;
-  };
-
 /** Handlers supported both per pressable and through PressablesConfig. */
 export type PressableHandlers<TMetadata = unknown> = {
   /** Runs when the press interaction begins. */
@@ -45,7 +35,7 @@ export type PressableHandlers<TMetadata = unknown> = {
   /** Runs after a completed short press. */
   onPress?: (options: AnimatedPressableOptions<TMetadata>) => void;
   /** Runs once the current press crosses `delayLongPress`. */
-  onLongPress?: (options: LongPressOptions<TMetadata>) => void;
+  onLongPress?: (options: AnimatedPressableOptions<TMetadata>) => void;
 };
 
 export type PressableContextType<
